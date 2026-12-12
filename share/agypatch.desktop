@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Antigravity Patcher
+Name[ru]=Патчер Antigravity
+Comment=Check status, patch, and restore Antigravity binaries
+Comment[ru]=Проверка статуса, патч и восстановление бинарников Antigravity
+Exec=agypatch %f
+Icon=agypatch
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=agypatch
