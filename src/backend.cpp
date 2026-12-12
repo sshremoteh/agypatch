@@ -7,14 +7,49 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 namespace {
+
+bool isWindowsStoreStub(const QString &path) {
+    return path.contains(QStringLiteral("Microsoft/WindowsApps"), Qt::CaseInsensitive)
+        || path.contains(QStringLiteral("Microsoft\\WindowsApps"), Qt::CaseInsensitive);
+}
 
 QString findPythonExecutable() {
     for (const char *name : {"python3", "python", "py"}) {
-        if (const QString found = QStandardPaths::findExecutable(QLatin1String(name)); !found.isEmpty())
+        const QString found = QStandardPaths::findExecutable(QLatin1String(name));
+        if (!found.isEmpty() && !isWindowsStoreStub(found))
             return found;
     }
     return {};
+}
+
+QString findManagerBinary() {
+    const QString appDir = QCoreApplication::applicationDirPath();
+#ifdef Q_OS_WIN
+    const QStringList names = {"manager.exe"};
+#else
+    const QStringList names = {"manager"};
+#endif
+    for (const QString &name : names) {
+        const QString candidate = appDir + "/" + name;
+        if (QFileInfo::exists(candidate))
+            return QFileInfo(candidate).absoluteFilePath();
+    }
+    return {};
+}
+
+void hideConsoleOnWindows(QProcess *proc) {
+#ifdef Q_OS_WIN
+    proc->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->flags |= CREATE_NO_WINDOW;
+    });
+#else
+    Q_UNUSED(proc);
+#endif
 }
 
 QString localAgyPath() {
@@ -41,7 +76,7 @@ Backend::Backend(bool autoRefresh, QObject *parent) : QObject(parent) {
     m_managerScript = findManagerScript();
     initTargets();
 
-    if (m_managerScript.isEmpty()) {
+    if (m_managerScript.isEmpty() && findManagerBinary().isEmpty()) {
         m_statusText = tr("manager.py not found");
         appendLog(tr("Error: could not locate manager.py beside the app or in the project directory."));
     } else if (autoRefresh) {
@@ -243,26 +278,35 @@ void Backend::setTargetOverride(int index, const QString &path) {
 }
 
 void Backend::refresh() {
-    if (m_managerScript.isEmpty()) {
-        m_managerScript = findManagerScript();
-        emit managerScriptChanged();
+    const QString managerBin = findManagerBinary();
+    QString program;
+    QStringList baseArgs;
+
+    if (!managerBin.isEmpty()) {
+        program = managerBin;
+    } else {
         if (m_managerScript.isEmpty()) {
-            setStatusText(tr("manager.py not found"));
+            m_managerScript = findManagerScript();
+            emit managerScriptChanged();
+            if (m_managerScript.isEmpty()) {
+                setStatusText(tr("manager.py not found"));
+                return;
+            }
+        }
+        const QString python = findPythonExecutable();
+        if (python.isEmpty()) {
+            setStatusText(tr("python3 not found"));
+            appendLog(tr("Error: python3 is required to run manager.py."));
             return;
         }
-    }
-
-    const QString python = findPythonExecutable();
-    if (python.isEmpty()) {
-        setStatusText(tr("python3 not found"));
-        appendLog(tr("Error: python3 is required to run manager.py."));
-        return;
+        program = python;
+        baseArgs << m_managerScript;
     }
 
     Job scanAll;
     scanAll.label = tr("Scanning targets...");
-    scanAll.program = python;
-    scanAll.args = {m_managerScript, "status"};
+    scanAll.program = program;
+    scanAll.args = baseArgs + QStringList{"status"};
     scanAll.isStatus = true;
     enqueueJob(scanAll);
 
@@ -278,8 +322,8 @@ void Backend::refresh() {
         Job scanOne;
         scanOne.label = tr("Checking %1...").arg(map.value("name").toString());
         scanOne.targetId = map.value("id").toString();
-        scanOne.program = python;
-        scanOne.args = {m_managerScript, "--path-" + key, path, "status", key};
+        scanOne.program = program;
+        scanOne.args = baseArgs + QStringList{"--path-" + key, path, "status", key};
         scanOne.isStatus = true;
         enqueueJob(scanOne);
     }
@@ -290,13 +334,20 @@ Backend::Job Backend::makeActionJob(const QVariantMap &target, const QString &ac
     const QString path = target.value("path").toString();
     const QString name = target.value("name").toString();
     const bool useRoot = target.value("needsRoot").toBool();
-    const QString python = findPythonExecutable();
+    const QString managerBin = findManagerBinary();
     const QString pkexec = QStandardPaths::findExecutable("pkexec");
 
-    QStringList pyArgs = {m_managerScript};
+    QString runnerProgram;
+    QStringList runnerArgs;
+    if (!managerBin.isEmpty()) {
+        runnerProgram = managerBin;
+    } else {
+        runnerProgram = findPythonExecutable();
+        runnerArgs << m_managerScript;
+    }
     if (!path.isEmpty())
-        pyArgs << ("--path-" + key) << path;
-    pyArgs << action << key;
+        runnerArgs << ("--path-" + key) << path;
+    runnerArgs << action << key;
 
     Job job;
     job.label = (action == "patch") ? tr("Patching %1...").arg(name) : tr("Restoring %1...").arg(name);
@@ -305,10 +356,10 @@ Backend::Job Backend::makeActionJob(const QVariantMap &target, const QString &ac
 
     if (useRoot && !pkexec.isEmpty()) {
         job.program = pkexec;
-        job.args = QStringList{python} + pyArgs;
+        job.args = QStringList{runnerProgram} + runnerArgs;
     } else {
-        job.program = python;
-        job.args = pyArgs;
+        job.program = runnerProgram;
+        job.args = runnerArgs;
     }
     return job;
 }
@@ -386,6 +437,7 @@ void Backend::runNextJob() {
 
     if (!m_process) {
         m_process = new QProcess(this);
+        hideConsoleOnWindows(m_process);
         connect(m_process, &QProcess::readyReadStandardOutput, this, [this] {
             m_stdoutBuffer += QString::fromUtf8(m_process->readAllStandardOutput());
         });

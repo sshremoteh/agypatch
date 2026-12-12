@@ -24,7 +24,7 @@ On Linux (Omarchy) it follows your live theme, Hyprland window rounding, and lan
 
 1. Скачай `agypatch-windows-x64.zip` из последнего [релиза на GitHub](https://github.com/sshremoteh/agypatch/releases/latest).
 2. Распакуй архив в любую папку (например, `C:\Tools\agypatch`).
-3. Убедись, что установлен **Python 3** (доступен как `python` или `py` в `PATH`).
+3. **Python не нужен** — внутри уже есть автономный `manager.exe`.
 4. Запусти **`agypatch.exe`**.
    - Если Antigravity установлен в `Program Files`, запускай `agypatch.exe` **от имени администратора** (правый клик → *Запуск от имени администратора*).
 5. Нажми **Refresh**, чтобы просканировать цели, затем **Patch** (или **Patch All**).
