@@ -9,6 +9,14 @@
 
 namespace {
 
+QString findPythonExecutable() {
+    for (const char *name : {"python3", "python", "py"}) {
+        if (const QString found = QStandardPaths::findExecutable(QLatin1String(name)); !found.isEmpty())
+            return found;
+    }
+    return {};
+}
+
 QString localAgyPath() {
     return QDir::homePath() + "/.local/bin/agy.real";
 }
@@ -244,7 +252,7 @@ void Backend::refresh() {
         }
     }
 
-    const QString python = QStandardPaths::findExecutable("python3");
+    const QString python = findPythonExecutable();
     if (python.isEmpty()) {
         setStatusText(tr("python3 not found"));
         appendLog(tr("Error: python3 is required to run manager.py."));
@@ -282,7 +290,7 @@ Backend::Job Backend::makeActionJob(const QVariantMap &target, const QString &ac
     const QString path = target.value("path").toString();
     const QString name = target.value("name").toString();
     const bool useRoot = target.value("needsRoot").toBool();
-    const QString python = QStandardPaths::findExecutable("python3");
+    const QString python = findPythonExecutable();
     const QString pkexec = QStandardPaths::findExecutable("pkexec");
 
     QStringList pyArgs = {m_managerScript};

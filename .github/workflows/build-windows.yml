@@ -1,0 +1,59 @@
+name: Build Windows EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.2"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtimageformats
+
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build agypatch.exe
+        run: cmake --build build --config Release --target agypatch
+
+      - name: Package portable Windows archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/agypatch-windows-x64 | Out-Null
+          Copy-Item build/agypatch.exe dist/agypatch-windows-x64/
+          Copy-Item manager.py dist/agypatch-windows-x64/
+          Copy-Item README.md dist/agypatch-windows-x64/
+          Copy-Item LICENSE dist/agypatch-windows-x64/
+          windeployqt --release --qmldir src dist/agypatch-windows-x64/agypatch.exe
+          Compress-Archive -Path dist/agypatch-windows-x64 -DestinationPath agypatch-windows-x64.zip -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agypatch-windows-x64
+          path: agypatch-windows-x64.zip
+
+      - name: Attach Windows EXE archive to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" agypatch-windows-x64.zip --clobber

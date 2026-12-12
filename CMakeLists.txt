@@ -19,9 +19,13 @@ add_library(agypatch_core STATIC ${agypatch_sources})
 target_include_directories(agypatch_core PUBLIC src)
 target_link_libraries(agypatch_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
-target_compile_options(agypatch_core PUBLIC -Wall -Wextra)
+if(MSVC)
+  target_compile_options(agypatch_core PUBLIC /W3)
+else()
+  target_compile_options(agypatch_core PUBLIC -Wall -Wextra)
+endif()
 
-add_executable(agypatch src/main.cpp src/resources.qrc)
+add_executable(agypatch WIN32 src/main.cpp src/resources.qrc)
 target_link_libraries(agypatch PRIVATE agypatch_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
