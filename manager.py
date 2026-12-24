@@ -608,15 +608,15 @@ def _gate_write(path, gate, off, g, before, app):
     return True
 
 # CLI eligibility screen
-# CLI 1.5.29 x64 handleAuthResult.func1: test rcx,rcx ; je ; cmp byte[rcx+8],0 ; jne eligible ;
-# mov rax,rcx ; call IneligibilityFromResult ; copy stack results to +0xa8/+0x60.
+# CLI 1.5.29-1.6.0 x64 handleAuthResult.func1: test rcx,rcx ; je ; cmp byte[rcx+8],0 ; jne eligible ;
+# mov rax,rcx ; call IneligibilityFromResult ; copy stack results to +0xa0/+0xa8 and +0x60.
 # Repeating test rcx,rcx keeps ZF=0, so jne selects eligible without changing the formatter.
 CLI_GATE_X64 = Gate(
     rb"\x48\x85\xc9\x0f\x84....\x80\x79\x08\x00\x0f\x85....\x48\x89\xc8\xe8...."
-    rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24\xa8\x00\x00\x00"
+    rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24[\xa0\xa8]\x00\x00\x00"
     rb"\x48\x8b\x4c\x24\x08\x48\x89\x4c\x24\x60",
     rb"\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....\x48\x89\xc8\xe8...."
-    rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24\xa8\x00\x00\x00"
+    rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24[\xa0\xa8]\x00\x00\x00"
     rb"\x48\x8b\x4c\x24\x08\x48\x89\x4c\x24\x60",
     b"\x48\x85\xc9\x90", offset=9, desc="eligibility screen off (x64)", arch="x64")
 
@@ -660,12 +660,12 @@ def cli_default_paths():
     return _dedup_newest(cands)
 
 # Manager auth result
-# Manager Linux x64 (language_server 2026-12-12, offset 0x8037900):
+# Manager Linux x64 (language_server 2026-12-12/15):
 # force hasValidAuth and fall through to token attachment.
-# cmp byte[rax+8],0 ; je ; mov rdx,[rsp+0x90] ; mov [rax+0x60],rdx
+# cmp byte[rax+8],0 ; je ; mov rdx,[rsp+0x88/0x90] ; mov [rax+0x60],rdx
 # Replacing cmp/je with mov byte[rax+8],1 ; nop*2 selects the success path.
-MANAGER_GATE_X64 = Gate(rb"\x80\x78\x08\x00\x74.\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60",
-                        rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60",
+MANAGER_GATE_X64 = Gate(rb"\x80\x78\x08\x00\x74.\x48\x8b\x94\x24[\x88\x90]\x00\x00\x00\x48\x89\x50\x60",
+                        rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24[\x88\x90]\x00\x00\x00\x48\x89\x50\x60",
                         b"\xc6\x40\x08\x01\x90\x90", desc="hasValidAuth=true", arch="x64")
 
 # Manager 2.38.0 Windows arm64: verified against the installer's language_server.exe.
